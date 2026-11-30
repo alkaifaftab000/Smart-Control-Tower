@@ -163,4 +163,32 @@ check('Hidden fact: night shift with output but 0 rejections is flagged', String
 check('Shift: Shift B made 300 pieces on 1 day', `${rvB.shifts[1].production}/${rvB.shifts[1].days}`, '300/1');
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll formula checks passed');
+
+// Reason merge: same words with different capitals/spaces count as one; totals unchanged.
+{
+  var state = { downtime: [
+    { reason: 'Machine not working', unplanned: 120 }, { reason: 'machine not working', unplanned: 80 },
+    { reason: 'Machine  not working ', unplanned: 40 }, { reason: 'M/C not working', unplanned: 10 },
+    { reason: 'Unclassified', unplanned: 5 } ], rejection: [ { rejectionReason: 'Dent' }, { rejectionReason: 'dent ' }, { rejectionReason: '' } ] };
+  eval(pick(/function canonReasons\(\)\{.*?\}\}\}/));
+  const before = state.downtime.reduce((a, r) => a + r.unplanned, 0);
+  canonReasons();
+  const by = {}; for (const r of state.downtime) by[r.reason] = (by[r.reason] || 0) + r.unplanned;
+  check('merged "Machine not working" minutes', by['Machine not working'], 240);
+  check('different wording kept separate', by['M/C not working'], 10);
+  check('total minutes unchanged', state.downtime.reduce((a, r) => a + r.unplanned, 0), before);
+  check('rejection reasons merged', state.rejection.filter(r => r.rejectionReason === 'Dent').length, 2);
+  check('blank rejection reason untouched', state.rejection[2].rejectionReason, '');
+}
+
+// Complete-day rule: a day needs production, downtime and rejection (this upload + already saved).
+{
+  var sd = { info: { days: { '2026-11-20': { downtime: {}, rejection: {} } } } };
+  eval(pick(/function missingReports\(parsedList\)\{[\s\S]*?return out\}/));
+  const f = (type, ...dates) => ({ type, out: dates.map(date => ({ date })) });
+  check('OEE only -> blocked', missingReports([f('production', '2026-11-21')]).get('2026-11-21').join('+'), 'downtime+rejection');
+  check('all three together -> ok', missingReports([f('production', '2026-11-21'), f('downtime', '2026-11-21'), f('rejection', '2026-11-21')]).size, 0);
+  check('others already saved -> ok', missingReports([f('production', '2026-11-20')]).size, 0);
+}
+
 process.exit(failed ? 1 : 0);
