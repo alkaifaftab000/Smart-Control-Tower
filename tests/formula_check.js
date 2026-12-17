@@ -189,6 +189,13 @@ console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll formula checks passe
   check('OEE only -> blocked', missingReports([f('production', '2026-11-21')]).get('2026-11-21').join('+'), 'downtime+rejection');
   check('all three together -> ok', missingReports([f('production', '2026-11-21'), f('downtime', '2026-11-21'), f('rejection', '2026-11-21')]).size, 0);
   check('others already saved -> ok', missingReports([f('production', '2026-11-20')]).size, 0);
+  // 14 Dec plant files: the OEE export also holds early rows for 15 Dec. 14 Dec must still be saved.
+  eval(pick(/function splitDays\(parsed,blocked\)\{[\s\S]*?return out\}/));
+  const files = [f('production', '2026-11-20', '2026-12-14', '2026-12-15'), f('downtime', '2026-11-20', '2026-12-14'), f('rejection', '2026-12-14')];
+  const need = missingReports(files), p = splitDays(files[0], need), d = splitDays(files[1], need);
+  check('extra day does not block the complete day', p.ready.join(), '2026-11-20,2026-12-14');
+  check('incomplete day waits', p.waiting.join(), '2026-12-15');
+  check('already saved day skipped, new day kept', d.saved.join() + '|' + d.ready.join(), '2026-11-20|2026-12-14');
 }
 
 process.exit(failed ? 1 : 0);
